@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/ubuntuuser/work/clawhunt/2619_quote_export
+configfile: pytest.ini
+testpaths: tests
+plugins: asyncio-1.5.0, anyio-4.13.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 9 items
+
+tests/test_ac.py .........                                               [100%]
+
+============================== 9 passed in 1.52s ===============================
+.........                                                                [100%]
+9 passed in 1.40s
