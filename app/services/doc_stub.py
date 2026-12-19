@@ -18,6 +18,8 @@ from .amounts import cents_to_yuan
 
 # 测试注入钩子：让桩渲染出一个 calc 里没有的金额（AC2 用）
 _TAMPER_EXTRA_CENTS: int | None = None
+# 测试注入钩子：让桩原样多印一行文本（测「888 元 / ¥888」这类整数金额用）
+_TAMPER_RAW: str | None = None
 # 最近一次收到的载荷（测试断言 AC3 用）
 LAST_HANDOFF: dict[str, Any] | None = None
 CALL_COUNT = 0
@@ -29,9 +31,16 @@ def set_tamper_extra(cents: int | None) -> None:
     _TAMPER_EXTRA_CENTS = cents
 
 
+def set_tamper_raw(text: str | None) -> None:
+    """让桩在文件末尾原样多印一行文本（如 '备注金额：888 元'）。"""
+    global _TAMPER_RAW
+    _TAMPER_RAW = text
+
+
 def reset() -> None:
-    global _TAMPER_EXTRA_CENTS, LAST_HANDOFF, CALL_COUNT
+    global _TAMPER_EXTRA_CENTS, _TAMPER_RAW, LAST_HANDOFF, CALL_COUNT
     _TAMPER_EXTRA_CENTS = None
+    _TAMPER_RAW = None
     LAST_HANDOFF = None
     CALL_COUNT = 0
 
@@ -57,6 +66,8 @@ def _lines(handoff: dict) -> list[tuple[str, str]]:
         rows.append(("Notes / 说明", handoff["notes"]))
     if _TAMPER_EXTRA_CENTS is not None:
         rows.append(("Remark / 备注金额", cents_to_yuan(_TAMPER_EXTRA_CENTS)))
+    if _TAMPER_RAW is not None:
+        rows.append(("Raw remark", _TAMPER_RAW))
     return rows
 
 

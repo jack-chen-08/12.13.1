@@ -10,8 +10,18 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
-# 支持 1,234.56 / 1234.56 / ¥1,234.56 / -12.30；不匹配 13%（百分数）或 §1.2 之类单小数
-MONEY_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})(?![\d%])")
+# 金额形态：
+#   ¥1,234.56 / ¥888 / ￥12.30 / 1,234.56 / 1234.56 / 888 元 / 1,234元 / 1,234（千分位整数）
+# 不匹配 13%（百分数）或 §1.2 之类单小数
+MONEY_RE = re.compile(
+    r"(?<![\d.])"
+    r"(?:"
+    r"[¥￥]\s*(?P<cur>\d{1,3}(?:,\d{3})*|\d+)(?:\.(?P<cur_frac>\d{2}))?(?![\d%])"
+    r"|(?P<num>\d{1,3}(?:,\d{3})*|\d+)\.(?P<frac>\d{2})(?![\d%])"
+    r"|(?P<yuan>\d{1,3}(?:,\d{3})*|\d+)\s*[元圆]"
+    r"|(?P<thou>\d{1,3}(?:,\d{3})+)(?![\d.])"
+    r")"
+)
 
 
 def cents_to_yuan(cents: int) -> str:
@@ -22,11 +32,28 @@ def cents_to_yuan(cents: int) -> str:
 
 
 def extract_amount_cents(text: str) -> list[int]:
-    """抽出正文里出现的所有金额（分），保持出现顺序，含重复。"""
+    """抽出正文里出现的所有金额（分），保持出现顺序，含重复。
+
+    覆盖：带两位小数（可带千分位/¥前缀）、¥ 前缀整数、以「元/圆」结尾的整数、
+    千分位整数（1,234）。不带任何标记的裸整数（如年份、编号）不算金额。
+    """
     out = []
     for m in MONEY_RE.finditer(text):
-        whole = int(m.group(1).replace(",", ""))
-        frac = int(m.group(2))
+        g = m.groupdict()
+        if g.get("cur") is not None:
+            whole = int(g["cur"].replace(",", ""))
+            frac = int(g.get("cur_frac") or 0)
+        elif g.get("num") is not None:
+            whole = int(g["num"].replace(",", ""))
+            frac = int(g["frac"])
+        elif g.get("yuan") is not None:
+            whole = int(g["yuan"].replace(",", ""))
+            frac = 0
+        elif g.get("thou") is not None:
+            whole = int(g["thou"].replace(",", ""))
+            frac = 0
+        else:
+            continue
         out.append(whole * 100 + frac)
     return out
 

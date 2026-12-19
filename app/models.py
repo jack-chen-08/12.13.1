@@ -77,15 +77,18 @@ class SaiQuoteCalc(UnifiedFields, Base):
 
 
 class SaiQuoteExportLog(UnifiedFields, Base):
-    """导出审计日志：一次导出一行，含文件指纹与 calc 指纹，可回溯。"""
+    """导出审计日志：一次尝试一行（成功与被拒都留痕），含文件指纹与 calc 指纹，可回溯。"""
 
     __tablename__ = "sai_quote_export_log"
 
     quote_id: Mapped[str] = mapped_column(String(36), index=True)
     calc_id: Mapped[str] = mapped_column(String(36), index=True)
     calc_checksum: Mapped[str] = mapped_column(String(64))
-    fmt: Mapped[str] = mapped_column(String(8))
+    format: Mapped[str] = mapped_column(String(8))
     file_sha256: Mapped[str] = mapped_column(String(64), index=True)
     file_path: Mapped[str] = mapped_column(String(400))
     file_size: Mapped[int] = mapped_column(BigInteger, default=0)
     exported_by: Mapped[str] = mapped_column(String(64), default="")
+    # ok / rejected；被拒时 file_sha256 记当时生成并已删除的文件指纹，orphan_cents 记无来源金额（JSON 数组，分）
+    result: Mapped[str] = mapped_column(String(16), default="ok", index=True)
+    orphan_cents: Mapped[str | None] = mapped_column(Text, nullable=True)

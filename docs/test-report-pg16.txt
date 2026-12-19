@@ -1,0 +1,42 @@
+## PostgreSQL 16 运行日志（rework #2619）
+date: 2026-12-19T15:45:07Z
+python: Python 3.12.13
+
+$ docker exec pg16-2619 psql -U sai -d sai2619 -c "select version();"
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+
+$ SAI_DATABASE_URL=postgresql+psycopg://sai:***@127.0.0.1:55433/sai2619 alembic upgrade head
+
+$ alembic current
+0001_init (head)
+
+$ \dt
+               List of relations
+ Schema |         Name         | Type  | Owner 
+--------+----------------------+-------+-------
+ public | alembic_version      | table | sai
+ public | sai_quote            | table | sai
+ public | sai_quote_calc       | table | sai
+ public | sai_quote_export_log | table | sai
+ public | sai_quote_item       | table | sai
+(5 rows)
+
+
+$ pytest -v
+  ============================= test session starts ==============================
+  platform linux -- Python 3.12.13, pytest-9.1.1, pluggy-1.7.0
+  rootdir: /home/ubuntuuser/work/2619-quote-export
+  configfile: pytest.ini
+  testpaths: tests
+  plugins: anyio-4.16.0
+  collected 12 items
+  
+  tests/test_ac.py ............                                            [100%]
+  
+  =============================== warnings summary ===============================
+  tests/test_ac.py::test_ac1_unapproved_export_returns_409_review_required
+    /home/ubuntuuser/work/2619-quote-export/.venv/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+      _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+  
+  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  ======================== 12 passed, 1 warning in 1.16s =========================

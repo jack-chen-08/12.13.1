@@ -12,6 +12,8 @@ sys.path.insert(0, ROOT)
 DB_FILE = os.path.join(ROOT, "test_sai.db")
 os.environ.setdefault("SAI_DATABASE_URL", "sqlite:///" + DB_FILE)
 os.environ.setdefault("SAI_STORAGE_DIR", os.path.join(ROOT, "test_storage"))
+# PostgreSQL 16 走迁移建表（见 README「在 PostgreSQL 16 上跑」）；SQLite 仍用 create_all 零配置。
+IS_PG = not os.environ["SAI_DATABASE_URL"].startswith("sqlite")
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import SaiQuote, SaiQuoteCalc, SaiQuoteItem  # noqa: E402
@@ -23,6 +25,17 @@ ORG = "org-demo"
 
 @pytest.fixture(scope="session", autouse=True)
 def _schema():
+    if IS_PG:
+        # 表由 `alembic upgrade head` 建，测试不再 drop/create；先确认迁移已跑过并核对表在
+        from sqlalchemy import inspect
+
+        insp = inspect(engine)
+        tables = set(insp.get_table_names())
+        missing = {"alembic_version", "sai_quote", "sai_quote_item",
+                   "sai_quote_calc", "sai_quote_export_log"} - tables
+        assert not missing, "先对同一 SAI_DATABASE_URL 跑 alembic upgrade head，缺表: %s" % missing
+        yield
+        return
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield

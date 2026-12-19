@@ -58,11 +58,13 @@ def upgrade() -> None:
         sa.Column("quote_id", sa.String(36), index=True),
         sa.Column("calc_id", sa.String(36), index=True),
         sa.Column("calc_checksum", sa.String(64)),
-        sa.Column("fmt", sa.String(8)),
+        sa.Column("format", sa.String(8)),
         sa.Column("file_sha256", sa.String(64), index=True),
         sa.Column("file_path", sa.String(400)),
         sa.Column("file_size", sa.BigInteger),
         sa.Column("exported_by", sa.String(64)),
+        sa.Column("result", sa.String(16), nullable=False, server_default="ok", index=True),
+        sa.Column("orphan_cents", sa.Text(), nullable=True),
     )
 
 

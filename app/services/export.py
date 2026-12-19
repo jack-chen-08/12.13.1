@@ -105,7 +105,8 @@ def find_reusable(db: Session, quote_id: str, calc: SaiQuoteCalc, fmt: str) -> S
         .where(
             SaiQuoteExportLog.quote_id == quote_id,
             SaiQuoteExportLog.calc_checksum == calc.checksum,
-            SaiQuoteExportLog.fmt == fmt,
+            SaiQuoteExportLog.format == fmt,
+            SaiQuoteExportLog.result == "ok",
             SaiQuoteExportLog.deleted_at.is_(None),
         )
         .order_by(SaiQuoteExportLog.created_at.desc())
@@ -154,6 +155,23 @@ def export_quote(db: Session, quote_id: str, fmt: str, actor: str, org_id: str) 
             os.remove(path)
         except OSError:
             pass
+        # 被拒也要留审计记录：结果 rejected + 无来源金额（分），文件已删不再留 path
+        db.add(SaiQuoteExportLog(
+            org_id=quote.org_id,
+            site_id=quote.site_id,
+            created_by=actor,
+            quote_id=quote.id,
+            calc_id=calc.id,
+            calc_checksum=calc.checksum,
+            format=fmt,
+            file_sha256=sha,
+            file_path="",
+            file_size=size,
+            exported_by=actor,
+            result="rejected",
+            orphan_cents=json.dumps(orphans),
+        ))
+        db.commit()
         raise ExportError(
             422, "AMOUNT_SOURCE_MISSING",
             "exported document contains amounts that cannot be traced to sai_quote_calc",
@@ -167,11 +185,13 @@ def export_quote(db: Session, quote_id: str, fmt: str, actor: str, org_id: str) 
         quote_id=quote.id,
         calc_id=calc.id,
         calc_checksum=calc.checksum,
-        fmt=fmt,
+        format=fmt,
         file_sha256=sha,
         file_path=path,
         file_size=size,
         exported_by=actor,
+        result="ok",
+        orphan_cents="[]",
     )
     db.add(log)
     quote.status = "exported"

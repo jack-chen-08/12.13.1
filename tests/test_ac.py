@@ -50,13 +50,18 @@ def test_ac2_foreign_amount_in_document_is_rejected(client):
     assert detail["error_code"] == "AMOUNT_SOURCE_MISSING"
     assert 88888 in detail["orphan_cents"]
 
-    # 被拒绝时不得留痕、不得翻状态
+    # 被拒绝时：状态不翻；留一条 rejected 审计记录（含 orphan_cents），文件已删不留 path
     db = _db()
     from app.models import SaiQuote, SaiQuoteExportLog
     q = db.get(SaiQuote, quote.id)
     logs = db.query(SaiQuoteExportLog).filter_by(quote_id=quote.id).all()
     assert q.status == "approved"
-    assert logs == []
+    assert len(logs) == 1
+    lg = logs[0]
+    assert lg.result == "rejected"
+    assert lg.format == "docx"
+    assert 88888 in json.loads(lg.orphan_cents)
+    assert lg.file_path == ""
     db.close()
 
 
@@ -164,3 +169,58 @@ def test_pdf_format_supported(client):
     r = client.post(f"/api/sai/quotes/{quote.id}/export?format=pdf", headers={"X-Org-Id": ORG})
     assert r.status_code == 200, r.text
     assert len(r.json()["data"]["file_sha256"]) == 64
+
+
+# ---------- rework 追加：整数金额（888 元 / ¥888 / 1,234 元）也要挡住 ----------
+def test_extract_amount_cents_recognises_integer_amounts():
+    from app.services.amounts import extract_amount_cents
+
+    assert extract_amount_cents("合计 ¥888") == [88800]
+    assert extract_amount_cents("合计 888 元") == [88800]
+    assert extract_amount_cents("合计 888元") == [88800]
+    assert extract_amount_cents("1,234 元") == [123400]
+    assert extract_amount_cents("1,234") == [123400]
+    assert extract_amount_cents("1,234.56") == [123456]
+    assert extract_amount_cents("税率 13%") == []
+    assert extract_amount_cents("涨幅 1.2 倍") == []
+
+
+def test_integer_amount_in_document_is_rejected(client):
+    db = _db()
+    quote, _, _ = make_quote(db, status="approved")
+    db.close()
+
+    doc_stub.set_tamper_raw("备注金额：888 元")
+    r = client.post(f"/api/sai/quotes/{quote.id}/export?format=docx", headers={"X-Org-Id": ORG})
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert detail["error_code"] == "AMOUNT_SOURCE_MISSING"
+    assert 88800 in detail["orphan_cents"]
+
+    from app.models import SaiQuoteExportLog
+    db = _db()
+    logs = db.query(SaiQuoteExportLog).filter_by(quote_id=quote.id).all()
+    assert len(logs) == 1 and logs[0].result == "rejected"
+    assert 88800 in json.loads(logs[0].orphan_cents)
+    db.close()
+
+
+# ---------- rework 追加：导出日志字段名是 format（不是 fmt），成功记录 result=ok ----------
+def test_export_log_column_is_named_format(client):
+    db = _db()
+    quote, _, _ = make_quote(db, status="approved")
+    db.close()
+    r = client.post(f"/api/sai/quotes/{quote.id}/export?format=docx", headers={"X-Org-Id": ORG})
+    assert r.status_code == 200, r.text
+
+    from sqlalchemy import inspect as sa_inspect
+
+    from app.db import engine
+    from app.models import SaiQuoteExportLog
+
+    cols = {c["name"] for c in sa_inspect(engine).get_columns("sai_quote_export_log")}
+    assert "format" in cols and "fmt" not in cols
+    db = _db()
+    log = db.query(SaiQuoteExportLog).filter_by(quote_id=quote.id).one()
+    assert log.format == "docx" and log.result == "ok"
+    db.close()
